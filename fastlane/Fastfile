@@ -1,0 +1,65 @@
+# Builds the Tripboard iPhone app, signs it with the team's Apple Distribution certificate and uploads the build to
+# App Store Connect. Nothing is submitted for review and nothing goes to external testers. Runs in
+# .github/workflows/ios-upload.yml. Secrets come from the environment app-store, never from the repository:
+# APPLE_TEAM_ID; ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (App Store Connect API key);
+# DIST_P12_PATH (written by the workflow), DIST_P12_PASSWORD, DIST_CERT_ID (the Apple Distribution certificate).
+
+min_fastlane_version("2.228.0")
+opt_out_usage
+skip_docs
+default_platform(:ios)
+
+APP = "lt.impulsera.tripboard"
+PROJECT = "apps/ios/App/App.xcodeproj"
+PROFILE = "Tripboard AppStore Mac" # the App Store profile of this certificate; it is only downloaded here
+IPA = "build/upload/Tripboard.ipa"
+
+platform :ios do
+  lane :upload do
+    setup_ci # a temporary keychain that lives as long as the runner
+    team = ENV.fetch("APPLE_TEAM_ID")
+    key = app_store_connect_api_key(key_id: ENV.fetch("ASC_KEY_ID"), issuer_id: ENV.fetch("ASC_ISSUER_ID"), key_content: ENV.fetch("ASC_KEY_P8"))
+    import_certificate(
+      certificate_path: ENV.fetch("DIST_P12_PATH"),
+      certificate_password: ENV.fetch("DIST_P12_PASSWORD"),
+      keychain_name: ENV["MATCH_KEYCHAIN_NAME"],
+      keychain_password: ENV["MATCH_KEYCHAIN_PASSWORD"],
+    )
+    get_provisioning_profile(api_key: key, app_identifier: APP, cert_id: ENV.fetch("DIST_CERT_ID"), provisioning_name: PROFILE, readonly: true)
+    profile = lane_context[SharedValues::SIGH_NAME]
+    # Only the app target is signed by hand; the Capacitor Swift packages are not signed on their own.
+    update_code_signing_settings(
+      path: PROJECT, targets: ["App"], team_id: team, bundle_identifier: APP,
+      use_automatic_signing: false, code_sign_identity: "Apple Distribution", profile_name: profile,
+    )
+    # The build number is the UTC time of the build (YYYYMMDDHHMM), so it always grows.
+    build = Time.now.utc.strftime("%Y%m%d%H%M")
+    build_app(
+      project: PROJECT, scheme: "App", configuration: "Release",
+      output_directory: "build/upload", output_name: "Tripboard.ipa",
+      xcargs: "CURRENT_PROJECT_VERSION=#{build}",
+      export_method: "app-store",
+      export_options: { signingStyle: "manual", provisioningProfiles: { APP => profile }, manageAppVersionAndBuildNumber: false },
+    )
+    # Signed for distribution by our team, iPhone only, version 1.0 with this build number, privacy manifest and web app inside.
+    sh("bash", "-c", <<~CHECK)
+      set -euo pipefail
+      cd ..
+      rm -rf build/signed && mkdir -p build/signed && unzip -q #{IPA} -d build/signed
+      app=build/signed/Payload/App.app
+      codesign --verify --strict --deep "$app"
+      info=$(codesign -dvv "$app" 2>&1)
+      [[ $info == *"Authority=Apple Distribution"* ]] || { echo "not signed for distribution"; exit 1; }
+      [[ $info == *"TeamIdentifier=$APPLE_TEAM_ID"* ]] || { echo "wrong team"; exit 1; }
+      p() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Info.plist"; }
+      [ "$(p CFBundleIdentifier)" = "#{APP}" ] || { echo "wrong bundle id"; exit 1; }
+      [ "$(p CFBundleVersion)" = "#{build}" ] || { echo "wrong build number"; exit 1; }
+      [ "$(p UIDeviceFamily:0)" = "1" ] && ! p UIDeviceFamily:1 >/dev/null 2>&1 || { echo "not iPhone only"; exit 1; }
+      test -f "$app/PrivacyInfo.xcprivacy" || { echo "no privacy manifest"; exit 1; }
+      test -f "$app/public/index.html" || { echo "no web app"; exit 1; }
+      echo "check passed: version $(p CFBundleShortVersionString), build #{build}"
+    CHECK
+    # No waiting for Apple's processing here. Never distributed to external testers or submitted for review from here.
+    upload_to_testflight(api_key: key, app_identifier: APP, ipa: IPA, skip_waiting_for_build_processing: true, distribute_external: false)
+  end
+end

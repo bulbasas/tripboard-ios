@@ -1,0 +1,7 @@
+node_modules
+build
+*.log
+.DS_Store
+apps/ios/App/App/public
+apps/ios/App/CapApp-SPM/symlinks
+fastlane/report.xml

@@ -1,0 +1,18 @@
+{
+  "name": "tripboard-ios",
+  "version": "0.1.0",
+  "private": true,
+  "description": "iOS shell of Tripboard (Capacitor). Built from a private repository; do not edit here.",
+  "dependencies": {
+    "@capacitor/app": "9.0.2",
+    "@capacitor/browser": "9.0.2",
+    "@capacitor/cli": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/geolocation": "9.0.0",
+    "@capacitor/haptics": "9.0.0",
+    "@capacitor/ios": "9.2.0",
+    "@capacitor/share": "9.0.2",
+    "@capacitor/splash-screen": "9.0.2",
+    "@capacitor/status-bar": "9.0.2"
+  }
+}

@@ -60,7 +60,9 @@
 		</dict>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Tripboard shows where you are on the trip map.</string>
+	<string>Tripboard shows where you are on the trip map when you tap the location button.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Tripboard uses your location only while the app is open, to show where you are on the trip map. It does not track your location in the background.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

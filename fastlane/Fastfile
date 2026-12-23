@@ -56,6 +56,8 @@ platform :ios do
       [ "$(p CFBundleVersion)" = "#{build}" ] || { echo "wrong build number"; exit 1; }
       [ "$(p UIDeviceFamily:0)" = "1" ] && ! p UIDeviceFamily:1 >/dev/null 2>&1 || { echo "not iPhone only"; exit 1; }
       test -f "$app/PrivacyInfo.xcprivacy" || { echo "no privacy manifest"; exit 1; }
+      for k in NSLocationWhenInUseUsageDescription NSLocationAlwaysAndWhenInUseUsageDescription; do p "$k" >/dev/null 2>&1 || { echo "no $k"; exit 1; }; done
+      ! p UIBackgroundModes >/dev/null 2>&1 || { echo "unexpected UIBackgroundModes"; exit 1; }
       test -f "$app/public/index.html" || { echo "no web app"; exit 1; }
       echo "check passed: version $(p CFBundleShortVersionString), build #{build}"
     CHECK
